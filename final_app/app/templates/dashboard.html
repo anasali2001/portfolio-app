@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PSX Wealth Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#09090b;--card:#18181b;--border:#27272a;--text:#f8fafc;--muted:#a1a1aa;--th:#18181b;--hover:#27272a;
+--green:#16a34a;--red:#ef4444;--blue:#3b82f6;--pink:#ec4899;--g600:#40916c;--g800:#1b4332;
+--heat-g:rgba(34,197,94,.15);--heat-r:rgba(239,68,68,.15)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);font-size:13px;min-height:100vh}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.pos{color:#4ade80}.neg{color:var(--red)}
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(9,9,11,.9);backdrop-filter:blur(8px);z-index:50}
+.hdr-l{display:flex;align-items:center;gap:12px}
+.badge{background:linear-gradient(135deg,var(--g600),var(--g800));color:#fff;font-weight:800;font-size:11px;padding:6px 10px;border-radius:8px;letter-spacing:1px}
+.ttl{font-size:16px;font-weight:800}.ttl span{color:var(--muted);font-weight:400}
+.hdr-sub{font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-top:2px}
+.hdr-r{display:flex;gap:8px;align-items:center}
+.btn{background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:#3f3f46}
+.btn.primary{background:linear-gradient(135deg,var(--g600),var(--g800));border:none;color:#fff}
+.btn.primary:disabled{opacity:.6;cursor:wait}
+.main{max-width:1500px;margin:0 auto;padding:24px}
+.banner{border-radius:10px;padding:12px 16px;font-size:12px;margin-bottom:18px}
+.banner.warn{background:rgba(244,162,97,.1);border:1px solid rgba(244,162,97,.4);color:#f4a261}
+.banner a{color:#52b788;font-weight:600}
+.sync-note{font-size:11px;color:var(--muted);margin-bottom:16px}
+.tabs{display:flex;gap:8px;margin-bottom:20px}
+.tab-btn{padding:8px 18px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.tab-btn.active{color:var(--text);border-color:var(--green);background:var(--heat-g)}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:16px;margin-bottom:24px}
+.mc{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px}
+.mc-lbl{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.mc-val{font-size:clamp(16px,1.5vw,24px);font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-sub{font-size:11px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.charts{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:16px;margin-bottom:24px}
+.cc{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;display:flex;flex-direction:column}
+.cc-ttl{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:16px}
+.icc{height:230px;flex:1;position:relative}
+.tc{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:24px}
+.tc-hdr{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.tc-ttl{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.tc-ttl span{font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0}
+.tc-cnt{font-size:10px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px}
+.tbl-wrap{overflow-x:auto;max-height:620px}
+table{width:100%;border-collapse:collapse}
+th{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);padding:10px 16px;text-align:left;position:sticky;top:0;background:var(--th);z-index:5}
+td{padding:12px 16px;border-top:1px solid var(--border);font-size:12px}
+tbody tr:hover{background:var(--hover)}
+.sn{font-weight:700}
+.heat-p{display:inline-block;background:var(--heat-g);color:#4ade80;border-radius:6px;padding:3px 8px;font-weight:600}
+.heat-n{display:inline-block;background:var(--heat-r);color:var(--red);border-radius:6px;padding:3px 8px;font-weight:600}
+.drillable{cursor:pointer}
+.drill-chev{display:inline-block;transition:transform .15s;margin-right:8px;color:var(--muted);font-size:10px}
+.drillable.open .drill-chev{transform:rotate(90deg)}
+.drill-td{background:var(--bg);padding:0!important}
+.drill-inner{padding:14px 18px 18px 44px}
+.drill-tbl th{position:static;background:transparent;border-bottom:1px solid var(--border)}
+.drill-tbl td{padding:7px 10px;font-size:11px}
+.stale{color:var(--muted);font-size:9px;margin-left:4px}
+.loading{display:flex;flex-direction:column;align-items:center;gap:16px;padding:120px 0;color:var(--muted)}
+.spin{width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--green);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:1200px){.charts{grid-template-columns:1fr 1fr}}
+@media(max-width:860px){.charts{grid-template-columns:1fr}.main{padding:14px}}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="hdr-l">
+    <span class="badge">PSX</span>
+    <div>
+      <div class="ttl">PRIVATE <span>WEALTH</span></div>
+      <div class="hdr-sub" id="syncline">loading…</div>
+    </div>
+  </div>
+  <div class="hdr-r">
+    <button class="btn primary" id="syncBtn" onclick="syncNow()">⟳ Sync now</button>
+    <a class="btn" href="/settings">Settings</a>
+    <a class="btn" href="/logout" title="{{ email }}">Sign out</a>
+  </div>
+</div>
+
+<div class="main">
+  <div id="app"><div class="loading"><div class="spin"></div><div>Loading portfolio…</div></div></div>
+</div>
+
+<script>
+const POS='#16a34a', NEG='#ef4444', BUYC='#3b82f6', SELLC='#ec4899';
+const PALETTE=['#10b981','#3b82f6','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899','#f97316','#14b8a6','#84cc16','#6366f1','#d946ef'];
+const SECTOR_MAP={'SYS':'Technology','AVN':'Technology','PTC':'Technology','TRG':'Technology','NETSOL':'Technology',
+'LUCK':'Cement','FCCL':'Cement','CHCC':'Cement','MLCF':'Cement','PIOC':'Cement','DGKC':'Cement',
+'HUBC':'Power','NCPL':'Power','NPL':'Power','KAPCO':'Power','EPQL':'Power',
+'OGDC':'E&P','PPL':'E&P','MARI':'E&P','POL':'E&P',
+'MEBL':'Banking','UBL':'Banking','HBL':'Banking','MCB':'Banking','BAHL':'Banking','BAFL':'Banking','AKBL':'Banking',
+'EFERT':'Fertilizer','FATIMA':'Fertilizer','FFC':'Fertilizer','ENGROH':'Fertilizer','ENGRO':'Fertilizer',
+'NML':'Textile','ILP':'Textile','GATM':'Textile','TGL':'Glass/Ceramics','MIIETF':'ETF','NIT':'ETF',
+'PSO':'OMC','SNGP':'OMC','APL':'OMC','SHEL':'OMC','LCI':'Chemicals','EPCL':'Chemicals'};
+let DATA=null, activeTab=localStorage.getItem('activeTab')||'portfolio', drillOpen={}, charts={};
+
+const n=v=>parseFloat(String(v==null?0:v).replace(/[,%\s]/g,''))||0;
+const f=(v,dp=0)=>parseFloat((+v).toFixed(dp)).toLocaleString('en-US',{minimumFractionDigits:dp,maximumFractionDigits:dp});
+const kfmt=v=>Math.abs(v)>=1000?(v/1000).toFixed(Math.abs(v)>=100000?0:1)+'k':v;
+const tickFont={size:10,family:'JetBrains Mono'};
+const GRID='#27272a', TXT='#a1a1aa';
+const sign=v=>v>=0?'+':'';
+
+async function load(){
+  const r=await fetch('/api/portfolio');
+  if(r.status===401){location.href='/login';return}
+  DATA=await r.json();
+  document.getElementById('syncline').textContent =
+    DATA.last_sync_at ? ('last sync '+new Date(DATA.last_sync_at).toLocaleString()) : 'never synced';
+  render();
+}
+
+async function syncNow(){
+  const b=document.getElementById('syncBtn');
+  b.disabled=true;b.textContent='⟳ Syncing…';
+  try{
+    const r=await fetch('/api/sync',{method:'POST'});
+    const d=await r.json();
+    document.getElementById('syncline').textContent=d.status.slice(0,120);
+    await load();
+  }catch(e){ document.getElementById('syncline').textContent='sync failed: '+e; }
+  b.disabled=false;b.textContent='⟳ Sync now';
+}
+
+window.switchTab=t=>{activeTab=t;localStorage.setItem('activeTab',t);render()};
+window.toggleDrill=key=>{
+  drillOpen[key]=!drillOpen[key];
+  const d=document.getElementById('drill-'+key);
+  if(d)d.style.display=drillOpen[key]?'table-row':'none';
+  if(d&&d.previousElementSibling)d.previousElementSibling.classList.toggle('open',!!drillOpen[key]);
+};
+
+function drillDetail(t){
+  const txs=DATA.transactions.filter(x=>x.ticker===t);
+  const lots=DATA.realized_rows.filter(x=>x.ticker===t);
+  const used=new Set();
+  const rows=txs.map(x=>{
+    let pl='<span style="color:var(--muted)">—</span>';
+    if(x.side.toLowerCase()==='sell'){
+      const li=lots.findIndex((l,i)=>!used.has(i)&&l.date===x.date&&Math.abs(l.qty-x.qty)<0.01&&Math.abs(l.sell-x.price)<0.01);
+      if(li>=0){used.add(li);const l=lots[li];
+        pl=`<div class="${l.pl>=0?'heat-p':'heat-n'}">${sign(l.pl)}${f(l.pl,2)} <span style="font-size:9px;opacity:.8">(${l.ret})</span></div>`;}
+    }
+    const buy=x.side.toLowerCase()==='buy';
+    return `<tr><td class="mono">${x.date}</td>
+      <td class="mono" style="color:${buy?BUYC:SELLC};font-weight:700">${x.side.toUpperCase()}</td>
+      <td class="mono">${f(x.qty)}</td><td class="mono">${f(x.price,2)}</td>
+      <td class="mono">${f(x.fees,2)}</td><td class="mono">${pl}</td></tr>`;
+  }).join('');
+  if(!rows)return '<div style="color:var(--muted);font-size:11px">No transactions recorded.</div>';
+  return `<table class="drill-tbl"><thead><tr><th>Date</th><th>Side</th><th>Qty</th><th>Price (PKR)</th><th>Fees</th><th>Realized P&L</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function render(){
+  if(!DATA) return;   // tab clicked before first load — load() re-renders when ready
+  Object.values(charts).forEach(c=>c.destroy());charts={};
+  const app=document.getElementById('app');
+  const tabBar=`<div class="tabs">
+    <button class="tab-btn ${activeTab==='portfolio'?'active':''}" onclick="switchTab('portfolio')">Current Portfolio</button>
+    <button class="tab-btn ${activeTab==='inception'?'active':''}" onclick="switchTab('inception')">Since Inception</button>
+  </div>`;
+  const credsBanner=DATA.has_creds?'':`<div class="banner warn">No Gmail credentials configured —
+    <a href="/settings">add them in Settings</a> to start automatic syncing.</div>`;
+  const warnBanner=DATA.warnings&&DATA.warnings.length?
+    `<div class="banner warn">Ledger warnings: ${DATA.warnings.slice(0,3).join(' · ')}</div>`:'';
+
+  if(activeTab==='inception'){app.innerHTML=credsBanner+warnBanner+tabBar+inceptionHTML();inceptionCharts();return}
+  app.innerHTML=credsBanner+warnBanner+tabBar+portfolioHTML();portfolioCharts();
+}
+
+/* ── CURRENT PORTFOLIO ── */
+function portfolioHTML(){
+  const P=DATA.positions;
+  const rows=P.map((p,i)=>{
+    const key='pf-'+p.ticker,col=PALETTE[i%PALETTE.length],pos=p.upnl>=0;
+    const alc=DATA.market>0?p.market/DATA.market*100:0;
+    return `<tr class="drillable${drillOpen[key]?' open':''}" onclick="toggleDrill('${key}')">
+      <td><span class="drill-chev">▶</span><span class="sn" style="color:${col}">●</span> <span class="sn">${p.ticker}</span>
+        <span style="color:var(--muted);font-size:10px;margin-left:6px">${SECTOR_MAP[p.ticker]||'Other'}</span></td>
+      <td class="mono">${f(p.qty)}</td>
+      <td class="mono">${f(p.avg,2)}</td>
+      <td class="mono">${p.live>0?f(p.live,2):'—'}${p.stale?'<span class="stale">stale</span>':''}</td>
+      <td class="mono">${f(p.invested)}</td>
+      <td class="mono" style="font-weight:700">${f(p.market)}</td>
+      <td class="mono"><div class="${pos?'heat-p':'heat-n'}">${sign(p.upnl)}${f(p.upnl)} <span style="font-size:10px;opacity:.8">(${p.upnl_pct}%)</span></div></td>
+      <td class="mono">${alc.toFixed(1)}%</td>
+    </tr>
+    <tr id="drill-pf-${p.ticker}" style="display:${drillOpen[key]?'table-row':'none'}">
+      <td colspan="8" class="drill-td"><div class="drill-inner">${drillDetail(p.ticker)}</div></td>
+    </tr>`;
+  }).join('');
+  return `
+<div class="metrics">
+  <div class="mc" style="grid-column:span 2">
+    <div class="mc-lbl">Net Liquidity (PKR)</div>
+    <div class="mc-val mono">${f(DATA.net_liq,2)}</div>
+    <div class="mc-sub mono">Equity ${f(DATA.market)} + Cash ${f(DATA.cash)}</div>
+  </div>
+  <div class="mc"><div class="mc-lbl">Total P&L · Inception</div>
+    <div class="mc-val mono ${DATA.total_pl>=0?'pos':'neg'}">${sign(DATA.total_pl)}${f(DATA.total_pl,2)}</div>
+    <div class="mc-sub mono">Realized: ${sign(DATA.realized)}${f(DATA.realized)}</div></div>
+  <div class="mc"><div class="mc-lbl">Unrealized P&L</div>
+    <div class="mc-val mono ${DATA.unrealized>=0?'pos':'neg'}">${sign(DATA.unrealized)}${f(DATA.unrealized,2)}</div>
+    <div class="mc-sub mono ${DATA.unrealized>=0?'pos':'neg'}">${DATA.invested>0?(DATA.unrealized/DATA.invested*100).toFixed(2):'0.00'}% on open cost</div></div>
+  <div class="mc"><div class="mc-lbl">Cash Balance</div>
+    <div class="mc-val mono">${f(DATA.cash,2)}</div>
+    <div class="mc-sub mono">${DATA.net_liq>0?(DATA.cash/DATA.net_liq*100).toFixed(1):'0'}% of net liquidity</div></div>
+  <div class="mc"><div class="mc-lbl">Positions</div>
+    <div class="mc-val mono">${P.length}</div>
+    <div class="mc-sub mono">${f(P.reduce((s,p)=>s+p.qty,0))} shares</div></div>
+</div>
+<div class="charts">
+  <div class="cc"><div class="cc-ttl">Asset Allocation</div><div class="icc"><canvas id="assetChart"></canvas></div></div>
+  <div class="cc"><div class="cc-ttl">Sector Exposure</div><div class="icc"><canvas id="sectorChart"></canvas></div></div>
+  <div class="cc"><div class="cc-ttl">Unrealized P&L by Position (PKR)</div><div class="icc"><canvas id="uplChart"></canvas></div></div>
+</div>
+<div class="tc">
+  <div class="tc-hdr"><div class="tc-ttl">Portfolio Ledger <span>— click a row for trade history</span></div>
+    <div class="tc-cnt mono">${P.length} positions</div></div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Asset</th><th>Shares</th><th>Avg Cost</th><th>Live</th><th>Invested</th><th>Market Val</th><th>Unrealized P&L</th><th>Alloc</th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted)">No open positions yet. Hit “Sync now” after adding Gmail credentials.</td></tr>'}</tbody>
+  </table></div>
+</div>`;
+}
+
+function portfolioCharts(){
+  const P=DATA.positions;if(!P.length)return;
+  const stroke='#18181b';
+  charts.asset=new Chart(document.getElementById('assetChart'),{type:'doughnut',
+    data:{labels:P.map(p=>p.ticker),datasets:[{data:P.map(p=>p.market),
+      backgroundColor:P.map((_,i)=>PALETTE[i%PALETTE.length]),borderWidth:3,borderColor:stroke}]},
+    options:{cutout:'72%',plugins:{legend:{position:'right',labels:{color:TXT,usePointStyle:true,pointStyle:'circle',boxWidth:6,font:tickFont}},
+      tooltip:{callbacks:{label:c=>` ${c.label}: ${(c.parsed/DATA.market*100).toFixed(1)}%`}}}}});
+  const sec={};P.forEach(p=>{const s=SECTOR_MAP[p.ticker]||'Other';sec[s]=(sec[s]||0)+p.market});
+  const sk=Object.keys(sec).sort((a,b)=>sec[b]-sec[a]);
+  charts.sector=new Chart(document.getElementById('sectorChart'),{type:'doughnut',
+    data:{labels:sk,datasets:[{data:sk.map(k=>sec[k]),backgroundColor:PALETTE.slice().reverse(),borderWidth:3,borderColor:stroke}]},
+    options:{cutout:'72%',plugins:{legend:{position:'right',labels:{color:TXT,usePointStyle:true,pointStyle:'circle',boxWidth:6,font:tickFont}},
+      tooltip:{callbacks:{label:c=>` ${c.label}: ${(c.parsed/DATA.market*100).toFixed(1)}%`}}}}});
+  charts.upl=new Chart(document.getElementById('uplChart'),{type:'bar',
+    data:{labels:P.map(p=>p.ticker),datasets:[{data:P.map(p=>p.upnl),
+      backgroundColor:P.map(p=>p.upnl>=0?POS:NEG),borderRadius:4,maxBarThickness:26}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${sign(c.parsed.y)}${f(c.parsed.y,2)} PKR`}}},
+      scales:{x:{grid:{display:false},ticks:{color:TXT,font:tickFont}},
+        y:{grid:{color:GRID},border:{display:false},ticks:{color:TXT,font:tickFont,callback:kfmt}}}}});
+}
+
+/* ── SINCE INCEPTION ── */
+function inceptionHTML(){
+  const rr=[...DATA.realized_rows].sort((a,b)=>a.date<b.date?-1:1);
+  const wins=rr.filter(r=>r.pl>0).length;
+  const tx=DATA.transactions;
+  const fees=tx.reduce((s,t)=>s+t.fees,0);
+  const first=tx.length?tx.reduce((m,t)=>t.date<m?t.date:m,tx[0].date):'—';
+  let best=null,worst=null;rr.forEach(r=>{if(!best||r.pl>best.pl)best=r;if(!worst||r.pl<worst.pl)worst=r});
+
+  const byT={},openU={},openQ={};
+  rr.forEach(r=>byT[r.ticker]=(byT[r.ticker]||0)+r.pl);
+  DATA.positions.forEach(p=>{openU[p.ticker]=p.upnl;openQ[p.ticker]=p.qty});
+  const all=[...new Set([...Object.keys(byT),...Object.keys(openU),...tx.map(t=>t.ticker)])];
+  const comb=all.map(t=>({t,rl:byT[t]||0,ur:openU[t]||0,open:!!openQ[t]}))
+    .map(c=>({...c,tot:c.rl+c.ur})).sort((a,b)=>b.tot-a.tot);
+
+  const rows=comb.map(c=>{
+    const key='in-'+c.t;
+    return `<tr class="drillable${drillOpen[key]?' open':''}" onclick="toggleDrill('${key}')">
+      <td><span class="drill-chev">▶</span><span class="sn">${c.t}</span></td>
+      <td class="mono" style="color:var(--muted)">${c.open?'Open · '+f(openQ[c.t])+' sh':'Closed'}</td>
+      <td class="mono ${c.rl>=0?'pos':'neg'}">${sign(c.rl)}${f(c.rl,2)}</td>
+      <td class="mono ${c.ur>=0?'pos':'neg'}">${c.open?sign(c.ur)+f(c.ur,2):'—'}</td>
+      <td class="mono"><div class="${c.tot>=0?'heat-p':'heat-n'}">${sign(c.tot)}${f(c.tot,2)}</div></td></tr>
+    <tr id="drill-in-${c.t}" style="display:${drillOpen[key]?'table-row':'none'}">
+      <td colspan="5" class="drill-td"><div class="drill-inner">${drillDetail(c.t)}</div></td></tr>`;
+  }).join('');
+  const rlT=comb.reduce((s,c)=>s+c.rl,0),urT=comb.reduce((s,c)=>s+c.ur,0);
+
+  return `
+<div class="metrics">
+  <div class="mc"><div class="mc-lbl">Total P&L · Inception</div>
+    <div class="mc-val mono ${DATA.total_pl>=0?'pos':'neg'}">${sign(DATA.total_pl)}${f(DATA.total_pl,2)}</div>
+    <div class="mc-sub mono">since ${first}</div></div>
+  <div class="mc"><div class="mc-lbl">Realized P&L</div>
+    <div class="mc-val mono ${DATA.realized>=0?'pos':'neg'}">${sign(DATA.realized)}${f(DATA.realized,2)}</div>
+    <div class="mc-sub mono">win rate ${rr.length?Math.round(wins/rr.length*100):0}% (${wins}/${rr.length} lots)</div></div>
+  <div class="mc"><div class="mc-lbl">Unrealized P&L</div>
+    <div class="mc-val mono ${DATA.unrealized>=0?'pos':'neg'}">${sign(DATA.unrealized)}${f(DATA.unrealized,2)}</div>
+    <div class="mc-sub mono">${DATA.positions.length} open positions</div></div>
+  <div class="mc"><div class="mc-lbl">Fees Paid</div>
+    <div class="mc-val mono">${f(fees,2)}</div>
+    <div class="mc-sub mono">${tx.length} trades all-time</div></div>
+  <div class="mc"><div class="mc-lbl">Best Trade</div>
+    <div class="mc-val pos">${best?best.ticker:'—'}</div>
+    <div class="mc-sub mono pos">${best?sign(best.pl)+f(best.pl,2)+' PKR':'no closed trades'}</div></div>
+  <div class="mc"><div class="mc-lbl">Worst Trade</div>
+    <div class="mc-val ${worst&&worst.pl<0?'neg':''}">${worst?worst.ticker:'—'}</div>
+    <div class="mc-sub mono ${worst&&worst.pl<0?'neg':''}">${worst?sign(worst.pl)+f(worst.pl,2)+' PKR':'no closed trades'}</div></div>
+</div>
+<div class="charts">
+  <div class="cc"><div class="cc-ttl">Realized P&L by Stock</div><div class="icc"><canvas id="byStock"></canvas></div></div>
+  <div class="cc"><div class="cc-ttl">Cumulative Realized Profit (PKR)</div><div class="icc"><canvas id="cum"></canvas></div></div>
+  <div class="cc"><div class="cc-ttl">Net Liquidity Over Time (PKR)</div><div class="icc"><canvas id="nav"></canvas></div></div>
+</div>
+<div class="tc">
+  <div class="tc-hdr"><div class="tc-ttl">P&L by Stock · All-Time <span>— click a row for full trade history</span></div>
+    <div class="tc-cnt mono">${comb.length} stocks · ${rr.length} closed lots</div></div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Stock</th><th>Status</th><th>Realized P&L</th><th>Unrealized P&L</th><th>Total P&L</th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--muted)">No trades yet.</td></tr>'}
+    ${comb.length?`<tr style="font-weight:700"><td style="padding-left:30px">TOTAL</td>
+      <td class="mono" style="color:var(--muted)">${comb.length} stocks</td>
+      <td class="mono ${rlT>=0?'pos':'neg'}">${sign(rlT)}${f(rlT,2)}</td>
+      <td class="mono ${urT>=0?'pos':'neg'}">${sign(urT)}${f(urT,2)}</td>
+      <td class="mono"><div class="${(rlT+urT)>=0?'heat-p':'heat-n'}">${sign(rlT+urT)}${f(rlT+urT,2)}</div></td></tr>`:''}
+    </tbody>
+  </table></div>
+</div>`;
+}
+
+function inceptionCharts(){
+  const rr=[...DATA.realized_rows].sort((a,b)=>a.date<b.date?-1:1);
+  const empty=(id,msg)=>{const el=document.getElementById(id);
+    if(el)el.closest('.icc').innerHTML=`<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:12px">${msg}</div>`};
+
+  const byT={};rr.forEach(r=>byT[r.ticker]=(byT[r.ticker]||0)+r.pl);
+  const bk=Object.keys(byT).sort((a,b)=>byT[b]-byT[a]);
+  if(bk.length){
+    charts.byStock=new Chart(document.getElementById('byStock'),{type:'bar',
+      data:{labels:bk,datasets:[{data:bk.map(k=>+byT[k].toFixed(2)),
+        backgroundColor:bk.map(k=>byT[k]>=0?POS:NEG),borderRadius:4,maxBarThickness:20}]},
+      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${sign(c.parsed.x)}${f(c.parsed.x,2)} PKR`}}},
+        scales:{x:{grid:{color:GRID},border:{display:false},ticks:{color:TXT,font:tickFont,callback:kfmt}},
+          y:{grid:{display:false},border:{display:false},ticks:{color:TXT,font:tickFont}}}}});
+  }else empty('byStock','No closed trades yet');
+
+  if(rr.length){
+    let c=0;const lb=[],vv=[];rr.forEach(r=>{c+=r.pl;lb.push(r.date);vv.push(+c.toFixed(2))});
+    charts.cum=new Chart(document.getElementById('cum'),{type:'line',
+      data:{labels:lb,datasets:[{data:vv,borderColor:POS,borderWidth:2,pointRadius:0,pointHoverRadius:5,pointHitRadius:14,
+        fill:true,backgroundColor:'rgba(22,163,74,0.15)',tension:0.25}]},
+      options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${sign(c.parsed.y)}${f(c.parsed.y,2)} PKR cumulative`}}},
+        scales:{x:{grid:{display:false},ticks:{color:TXT,font:tickFont,maxTicksLimit:6,maxRotation:0}},
+          y:{grid:{color:GRID},border:{display:false},ticks:{color:TXT,font:tickFont,callback:kfmt}}}}});
+  }else empty('cum','No closed trades yet');
+
+  const sn=DATA.snapshots||[];
+  if(sn.length>1){
+    charts.nav=new Chart(document.getElementById('nav'),{type:'line',
+      data:{labels:sn.map(s=>s.date),datasets:[{data:sn.map(s=>s.net_liq),borderColor:'#3b82f6',borderWidth:2,
+        pointRadius:0,pointHoverRadius:5,pointHitRadius:14,fill:true,backgroundColor:'rgba(59,130,246,0.12)',tension:0.25}]},
+      options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${f(c.parsed.y,2)} PKR net liquidity`}}},
+        scales:{x:{grid:{display:false},ticks:{color:TXT,font:tickFont,maxTicksLimit:6,maxRotation:0}},
+          y:{grid:{color:GRID},border:{display:false},ticks:{color:TXT,font:tickFont,callback:kfmt}}}}});
+  }else empty('nav','History builds up daily — check back tomorrow');
+}
+
+load();
+setInterval(load, 5*60*1000);
+</script>
+</body>
+</html>
