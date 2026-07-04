@@ -111,12 +111,20 @@ const GRID='#27272a', TXT='#a1a1aa';
 const sign=v=>v>=0?'+':'';
 
 async function load(){
-  const r=await fetch('/api/portfolio');
-  if(r.status===401){location.href='/login';return}
-  DATA=await r.json();
-  document.getElementById('syncline').textContent =
-    DATA.last_sync_at ? ('last sync '+new Date(DATA.last_sync_at).toLocaleString()) : 'never synced';
-  render();
+  try{
+    const r=await fetch('/api/portfolio');
+    if(r.status===401){location.href='/login';return}
+    if(!r.ok) throw new Error('API returned '+r.status);
+    DATA=await r.json();
+    document.getElementById('syncline').textContent =
+      DATA.last_sync_at ? ('last sync '+new Date(DATA.last_sync_at).toLocaleString()) : 'never synced';
+    render();
+  }catch(e){
+    document.getElementById('syncline').textContent='load failed';
+    document.getElementById('app').innerHTML=
+      `<div class="loading" style="color:var(--red)">Failed to load portfolio: ${e.message||e}
+       &nbsp;<a href="javascript:location.reload()" style="color:#52b788;font-weight:600">retry</a></div>`;
+  }
 }
 
 async function syncNow(){
