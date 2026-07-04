@@ -215,13 +215,22 @@ def compute_portfolio(db: Session, user: User, with_prices: bool = True) -> dict
             else:
                 warnings.append(f"{tkr}: sell with nothing held (missing buys?)")
 
+    # fetch prices for all open tickers in parallel — a slow or blocked price
+    # source must not stall the dashboard by the sum of per-ticker timeouts
+    open_tickers = [t for t, h in holdings.items() if h["qty"] > 0.01]
+    prices: dict[str, float | None] = {}
+    if with_prices and open_tickers:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(8, len(open_tickers))) as ex:
+            for tkr, price in zip(open_tickers, ex.map(get_live_price, open_tickers)):
+                prices[tkr] = price
+
     positions = []
     tot_inv = tot_mkt = 0.0
-    for tkr, h in holdings.items():
-        if h["qty"] <= 0.01:
-            continue
+    for tkr in open_tickers:
+        h = holdings[tkr]
         avg = h["cost"] / h["qty"]
-        live = get_live_price(tkr) if with_prices else None
+        live = prices.get(tkr) if with_prices else None
         stale = live is None
         live = live if live is not None else 0.0
         inv, mkt = round(avg * h["qty"], 2), round(live * h["qty"], 2)
