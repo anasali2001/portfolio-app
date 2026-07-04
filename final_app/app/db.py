@@ -35,6 +35,9 @@ class User(Base):
     last_sync_at     = Column(DateTime, nullable=True)
     last_sync_status = Column(Text, default="never synced")
 
+    # bearer token for the Gmail Apps-Script relay (hosts that block IMAP)
+    ingest_token     = Column(String(64), default="", index=True)
+
 
 class Transaction(Base):
     __tablename__ = "transactions"
@@ -73,6 +76,15 @@ class Snapshot(Base):
 
 def init_db():
     Base.metadata.create_all(engine)
+    # create_all never ALTERs existing tables — add columns introduced after
+    # the first release to already-provisioned databases.
+    from sqlalchemy import text
+    with engine.connect() as conn:
+        try:
+            conn.execute(text("ALTER TABLE users ADD COLUMN ingest_token VARCHAR(64) DEFAULT ''"))
+            conn.commit()
+        except Exception:
+            conn.rollback()  # column already exists
 
 
 def db_session():

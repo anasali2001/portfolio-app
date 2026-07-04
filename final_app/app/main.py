@@ -30,6 +30,11 @@ app = FastAPI(title="PSX Wealth Terminal", lifespan=lifespan)
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
 _executor = ThreadPoolExecutor(max_workers=4)
 
+# self-hosted assets (Chart.js) — no CDN dependency at runtime
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")),
+          name="static")
+
 
 @app.get("/health")
 def health():
