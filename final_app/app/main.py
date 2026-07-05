@@ -36,6 +36,16 @@ app.mount("/static", StaticFiles(directory=os.path.join(os.path.dirname(__file__
           name="static")
 
 
+@app.middleware("http")
+async def no_cache_html(request: Request, call_next):
+    """Pages must never be served stale from browser cache — a cached old
+    dashboard.html after a deploy looks like a frozen app."""
+    resp = await call_next(request)
+    if resp.headers.get("content-type", "").startswith("text/html"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.get("/health")
 def health():
     return {"ok": True}

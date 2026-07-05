@@ -34,9 +34,13 @@ button{width:100%;margin-top:26px;background:linear-gradient(135deg,var(--g600),
   {% if msg %}<div class="ok">{{ msg }}</div>{% endif %}
   <form method="post" action="/settings">
     <label>Gmail address</label>
-    <input type="email" name="gmail_user" value="{{ gmail_user }}" placeholder="you@gmail.com">
+    <input type="email" name="gmail_user" value="{{ gmail_user }}" placeholder="you@gmail.com" autocomplete="off">
     <label>Gmail App Password {% if has_pass %}(saved — leave blank to keep){% endif %}</label>
-    <input type="password" name="gmail_app_password" placeholder="{% if has_pass %}••••••••••••••••{% else %}xxxx xxxx xxxx xxxx{% endif %}">
+    <input type="password" name="gmail_app_password" autocomplete="new-password"
+           placeholder="{% if has_pass %}••••••••••••••••{% else %}xxxx xxxx xxxx xxxx{% endif %}">
+    <div class="hint">Leave blank to keep the saved one. If your browser auto-fills
+      this box, clear it before saving — an autofilled login password here is the
+      usual cause of “Invalid credentials”.</div>
     <label>Email subject filter</label>
     <input type="text" name="subject_filter" value="{{ subject_filter }}">
     <div class="hint">Only unread emails whose subject contains this are processed.</div>

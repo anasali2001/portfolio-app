@@ -42,9 +42,9 @@ button:hover{filter:brightness(1.1)}
 
     <div class="section">Broker Mailbox — can also be added later in Settings</div>
     <label>Gmail address receiving broker confirmations</label>
-    <input type="email" name="gmail_user" placeholder="you@gmail.com" value="{{ gmail_user|default('') }}">
+    <input type="email" name="gmail_user" placeholder="you@gmail.com" value="{{ gmail_user|default('') }}" autocomplete="off">
     <label>Gmail App Password</label>
-    <input type="password" name="gmail_app_password" placeholder="xxxx xxxx xxxx xxxx">
+    <input type="password" name="gmail_app_password" placeholder="xxxx xxxx xxxx xxxx" autocomplete="new-password">
     <div class="hint">Not your Gmail password — a 16-character app password.
       Enable 2-Step Verification, then create one at
       <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a>.
