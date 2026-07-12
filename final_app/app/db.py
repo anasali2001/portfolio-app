@@ -33,6 +33,8 @@ class User(Base):
     # bank transfer-alert emails used to auto-track cash deposits to the broker
     cash_subject_filter  = Column(String(255), default="UBL netbanking")
     broker_recipient_hint = Column(String(255), default="NEXT CAPITAL")
+    # broker's own withdrawal-confirmation emails (money leaving the broker)
+    withdrawal_subject_filter = Column(String(255), default="Finqalab")
 
     cash_balance     = Column(Float, default=0.0)
     auto_sync        = Column(Boolean, default=True)
@@ -67,15 +69,18 @@ class Transaction(Base):
 
 
 class CashEvent(Base):
-    """One row per detected bank-transfer-to-broker email. Auditable log of
-    every automatic cash_balance adjustment — never a silent number change."""
+    """One row per detected cash movement email (deposit to or withdrawal
+    from the broker). Auditable log — every automatic cash_balance
+    adjustment is a row here, never a silent number change. `amount` is
+    always a positive magnitude; `kind` carries the sign."""
     __tablename__ = "cash_events"
     id            = Column(Integer, primary_key=True)
     user_id       = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     date          = Column(String(10), nullable=False)
+    kind          = Column(String(12), default="deposit")   # "deposit" | "withdrawal"
     amount        = Column(Float, nullable=False)
     recipient     = Column(String(255), default="")
-    bank_txn_id   = Column(String(64), default="")
+    bank_txn_id   = Column(String(64), default="")   # bank/broker reference, or Message-ID fallback
     subject       = Column(String(255), default="")
     created_at    = Column(DateTime, default=utcnow)
     __table_args__ = (UniqueConstraint("user_id", "bank_txn_id", name="uq_cash_txn"),)
@@ -118,6 +123,8 @@ def init_db():
         "ALTER TABLE users ADD COLUMN ingest_token VARCHAR(64) DEFAULT ''",
         "ALTER TABLE users ADD COLUMN cash_subject_filter VARCHAR(255) DEFAULT 'UBL netbanking'",
         "ALTER TABLE users ADD COLUMN broker_recipient_hint VARCHAR(255) DEFAULT 'NEXT CAPITAL'",
+        "ALTER TABLE users ADD COLUMN withdrawal_subject_filter VARCHAR(255) DEFAULT 'Finqalab'",
+        "ALTER TABLE cash_events ADD COLUMN kind VARCHAR(12) DEFAULT 'deposit'",
     ]
     with engine.connect() as conn:
         for stmt in migrations:

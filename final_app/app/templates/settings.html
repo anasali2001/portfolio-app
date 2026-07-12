@@ -53,6 +53,10 @@ button{width:100%;margin-top:26px;background:linear-gradient(135deg,var(--g600),
     <input type="text" name="broker_recipient_hint" value="{{ broker_recipient_hint }}">
     <div class="hint">Only transfers whose recipient contains this text count as broker
       deposits — other payments in your bank alerts are ignored.</div>
+    <label>Withdrawal confirmation subject filter</label>
+    <input type="text" name="withdrawal_subject_filter" value="{{ withdrawal_subject_filter }}">
+    <div class="hint">Subject text of your broker's own withdrawal-confirmation emails
+      (e.g. "Finqalab"). Detected withdrawals subtract from Cash Balance automatically.</div>
     <label>Cash balance (PKR)</label>
     <input type="text" name="cash_balance" value="{{ cash_balance }}">
     <div class="hint">Auto-adjusts on every trade and detected deposit. Edit to true-up

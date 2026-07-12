@@ -338,19 +338,28 @@ ${cashActivityHTML()}`;
 
 function cashActivityHTML(){
   const ce=[...(DATA.cash_events||[])].sort((a,b)=>a.date<b.date?1:-1);
-  const total=ce.reduce((s,e)=>s+e.amount,0);
-  const rows=ce.map(e=>`<tr>
+  const deposits=ce.filter(e=>e.kind==='deposit').reduce((s,e)=>s+e.amount,0);
+  const withdrawals=ce.filter(e=>e.kind==='withdrawal').reduce((s,e)=>s+e.amount,0);
+  const pendingCount=ce.filter(e=>e.kind==='withdrawal_pending').length;
+  const rows=ce.map(e=>{
+    const badge = e.kind==='withdrawal' ? '<span class="heat-n">Withdrawal</span>'
+                : e.kind==='withdrawal_pending' ? '<span style="display:inline-block;background:rgba(244,162,97,.15);color:#f4a261;border-radius:6px;padding:3px 8px;font-weight:600">Pending</span>'
+                : '<span class="heat-p">Deposit</span>';
+    const sign = e.kind==='deposit' ? 'pos' : e.kind==='withdrawal' ? 'neg' : '';
+    const prefix = e.kind==='deposit' ? '+' : e.kind==='withdrawal' ? '−' : '~';
+    return `<tr>
     <td class="mono">${e.date}</td>
-    <td class="mono pos">+${f(e.amount,2)}</td>
-    <td style="color:var(--muted)">${e.recipient||'—'}</td>
+    <td>${badge}</td>
+    <td class="mono ${sign}">${prefix}${f(e.amount,2)}</td>
+    <td style="color:var(--muted)">${e.recipient||(e.kind==='withdrawal_pending'?'awaiting Finqalab confirmation':'—')}</td>
     <td class="mono" style="color:var(--muted);font-size:10px">${e.bank_txn_id||'—'}</td>
-  </tr>`).join('');
+  </tr>`;}).join('');
   return `<div class="tc">
-  <div class="tc-hdr"><div class="tc-ttl">Cash Deposits <span>— auto-detected from bank transfer-alert emails</span></div>
-    <div class="tc-cnt mono">${ce.length} deposit(s) · ${f(total,2)} PKR total</div></div>
+  <div class="tc-hdr"><div class="tc-ttl">Cash Activity <span>— auto-detected from bank &amp; broker emails</span></div>
+    <div class="tc-cnt mono">${ce.length} event(s) · +${f(deposits,2)} / −${f(withdrawals,2)} PKR${pendingCount?` · ${pendingCount} pending`:''}</div></div>
   <div class="tbl-wrap"><table>
-    <thead><tr><th>Date</th><th>Amount</th><th>Recipient</th><th>Bank Txn ID</th></tr></thead>
-    <tbody>${rows||'<tr><td colspan="4" style="text-align:center;padding:40px;color:var(--muted)">No deposits detected yet. Configure your bank alert-email subject in Settings.</td></tr>'}</tbody>
+    <thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Recipient</th><th>Reference</th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--muted)">No cash activity detected yet. Configure your bank/broker alert-email subjects in Settings.</td></tr>'}</tbody>
   </table></div>
 </div>`;
 }

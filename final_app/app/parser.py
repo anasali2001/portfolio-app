@@ -241,3 +241,31 @@ def parse_bank_transfer(text: str, broker_hint: str):
     bank_txn_id = txn_m.group(1) if txn_m else f"{date}-{amount}"  # best-effort dedupe fallback
 
     return {"date": date, "amount": amount, "recipient": recipient, "bank_txn_id": bank_txn_id}
+
+
+_WITHDRAWAL_AMOUNT_RE = re.compile(r"Withdrawal Amount:\s*PKR\.?\s*([\d,]+(?:\.\d+)?)")
+_WITHDRAWAL_ACCEPTED_RE = re.compile(r"Withdrawal Request Accepted", re.IGNORECASE)
+
+
+def parse_withdrawal_requested(text: str):
+    """Parse the FIRST-stage broker email ('IBFT Withdrawal Request
+    Received') — has the amount, but is only a request. Finqalab's review
+    can still reject it, so this alone must never reduce cash_balance; the
+    caller only applies it once a matching parse_withdrawal_accepted email
+    is seen for the same user. No date/txn-id in the body — the caller
+    fills those in from the email's own headers."""
+    m = _WITHDRAWAL_AMOUNT_RE.search(text)
+    if not m:
+        return None
+    amount = clean_number(m.group(1))
+    if amount <= 0:
+        return None
+    return {"amount": amount}
+
+
+def is_withdrawal_accepted(text: str) -> bool:
+    """SECOND-stage broker email ('Withdrawal Request Accepted') — confirms
+    an earlier request actually went through. Carries no amount at all, so
+    the caller must correlate it (oldest still-pending request, FIFO) to
+    know how much cash actually left."""
+    return bool(_WITHDRAWAL_ACCEPTED_RE.search(text))

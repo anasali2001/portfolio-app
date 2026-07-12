@@ -7,6 +7,7 @@ import io
 import threading
 import time
 from email.header import decode_header
+from email.utils import parsedate_to_datetime
 
 import requests
 from pypdf import PdfReader
@@ -17,7 +18,8 @@ from sqlalchemy.orm import Session
 from .config import PRICE_CACHE_TTL
 from .crypto import decrypt
 from .db import CashEvent, RawEvent, SessionLocal, Snapshot, Transaction, User
-from .parser import parse_bank_transfer, parse_next_capital
+from .parser import (is_withdrawal_accepted, parse_bank_transfer,
+                     parse_next_capital, parse_withdrawal_requested)
 
 # ── live prices (PSX official data portal), small in-process cache ──────────
 _price_cache: dict[str, tuple[float, float]] = {}
@@ -113,7 +115,8 @@ def sync_user(db: Session, user: User) -> str:
     cash_delta = 0.0
     try:
         _, msgs = mail.search(
-            None, f'(UNSEEN OR SUBJECT "{user.subject_filter}" SUBJECT "{user.cash_subject_filter}")')
+            None, f'(UNSEEN OR SUBJECT "{user.subject_filter}" '
+                 f'OR SUBJECT "{user.cash_subject_filter}" SUBJECT "{user.withdrawal_subject_filter}")')
         email_ids = msgs[0].split()
         if not email_ids:
             log.append("no new mail")
@@ -183,25 +186,78 @@ def sync_user(db: Session, user: User) -> str:
                 # PDF read fine but nothing extracted — leave unread, flag it
                 log.append(f"'{subj[:40]}': parsed 0 trades — left unread for review")
             elif msg is not None:
-                # no PDF at all — try it as a bank deposit-to-broker alert
+                # no PDF at all — try it as a cash deposit or withdrawal email.
+                # Some formats (Finqalab withdrawals) have no date/txn-id in
+                # the body, so compute envelope fallbacks once, up front.
+                try:
+                    email_date = parsedate_to_datetime(msg.get("Date", "")).strftime("%Y-%m-%d")
+                except (TypeError, ValueError):
+                    email_date = today
+                msg_id = (msg.get("Message-ID") or "").strip("<>") or f"{subj}-{email_date}"
+
                 body = _extract_body_text(msg)
                 deposit = parse_bank_transfer(body, user.broker_recipient_hint)
+                withdrawal_req = None if deposit else parse_withdrawal_requested(body)
+                accepted = (is_withdrawal_accepted(body)
+                           if not (deposit or withdrawal_req) else False)
+                recognized = bool(deposit or withdrawal_req or accepted)
+
                 db.add(RawEvent(user_id=user.id, kind="cash_email", subject=subj[:250],
-                                date=today, raw_text=body[:5000], parsed_ok=bool(deposit)))
+                                date=email_date, raw_text=body[:5000], parsed_ok=recognized))
                 db.commit()
+
                 if deposit:
-                    ev = CashEvent(user_id=user.id, date=deposit["date"], amount=deposit["amount"],
-                                   recipient=deposit["recipient"][:250],
+                    ev = CashEvent(user_id=user.id, date=deposit["date"], kind="deposit",
+                                   amount=deposit["amount"], recipient=deposit["recipient"][:250],
                                    bank_txn_id=deposit["bank_txn_id"], subject=subj[:250])
                     db.add(ev)
                     try:
                         db.commit()
-                        cash_delta += deposit["amount"]
+                        cash_delta += ev.amount
                         mail.store(eid, "+FLAGS", "\\Seen")
-                        log.append(f"'{subj[:40]}': deposit +{deposit['amount']:,.2f} detected")
+                        log.append(f"'{subj[:40]}': deposit +{ev.amount:,.2f} detected")
                     except IntegrityError:
                         db.rollback()  # duplicate bank_txn_id — already recorded
                         mail.store(eid, "+FLAGS", "\\Seen")
+
+                elif withdrawal_req:
+                    # stage 1 only — a request, possibly rejected by Finqalab's
+                    # review. Recorded as "pending", cash is NOT touched yet;
+                    # only a later "Accepted" email (below) confirms it.
+                    ev = CashEvent(user_id=user.id, date=email_date, kind="withdrawal_pending",
+                                   amount=withdrawal_req["amount"], recipient="",
+                                   bank_txn_id=msg_id, subject=subj[:250])
+                    db.add(ev)
+                    try:
+                        db.commit()
+                        mail.store(eid, "+FLAGS", "\\Seen")
+                        log.append(f"'{subj[:40]}': withdrawal REQUESTED {withdrawal_req['amount']:,.2f} "
+                                  f"(pending confirmation)")
+                    except IntegrityError:
+                        db.rollback()
+                        mail.store(eid, "+FLAGS", "\\Seen")
+
+                elif accepted:
+                    # stage 2 — confirms a request went through, but carries
+                    # no amount of its own. Correlate FIFO to the oldest
+                    # still-pending request for this user (across all past
+                    # syncs, not just this batch) and apply cash now.
+                    pending = db.execute(
+                        select(CashEvent)
+                        .where(CashEvent.user_id == user.id, CashEvent.kind == "withdrawal_pending")
+                        .order_by(CashEvent.date, CashEvent.id)
+                    ).scalars().first()
+                    if pending:
+                        pending.kind = "withdrawal"
+                        db.commit()
+                        cash_delta -= pending.amount
+                        log.append(f"'{subj[:40]}': withdrawal CONFIRMED -{pending.amount:,.2f} "
+                                  f"(matched to {pending.date} request)")
+                    else:
+                        log.append(f"'{subj[:40]}': withdrawal accepted but no matching "
+                                  f"pending request found — skipped")
+                    mail.store(eid, "+FLAGS", "\\Seen")
+
                 else:
                     mail.store(eid, "+FLAGS", "\\Seen")  # not a recognized format
     finally:
@@ -312,8 +368,9 @@ def compute_portfolio(db: Session, user: User, with_prices: bool = True) -> dict
         "cash": round(user.cash_balance or 0.0, 2),
         "net_liq": round(tot_mkt + (user.cash_balance or 0.0), 2),
         "warnings": warnings,
-        "cash_events": [{"date": e.date, "amount": e.amount, "recipient": e.recipient,
-                         "bank_txn_id": e.bank_txn_id} for e in cash_events],
+        "cash_events": [{"date": e.date, "kind": e.kind, "amount": e.amount,
+                         "recipient": e.recipient, "bank_txn_id": e.bank_txn_id}
+                        for e in cash_events],
     }
 
 
