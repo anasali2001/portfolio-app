@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 
 from .config import PRICE_CACHE_TTL
 from .crypto import decrypt
-from .db import SessionLocal, Snapshot, Transaction, User
-from .parser import parse_next_capital
+from .db import CashEvent, RawEvent, SessionLocal, Snapshot, Transaction, User
+from .parser import parse_bank_transfer, parse_next_capital
 
 # ── live prices (PSX official data portal), small in-process cache ──────────
 _price_cache: dict[str, tuple[float, float]] = {}
@@ -70,11 +70,33 @@ def test_imap_login(gmail_user: str, app_password: str):
         return False, f"Gmail login failed: {e}"
 
 
+def _extract_body_text(msg) -> str:
+    """Best-effort plain text of an email: prefer text/plain, fall back to a
+    crude HTML-tag strip of text/html (bank alerts are often HTML-only)."""
+    plain, html = "", ""
+    for part in msg.walk():
+        if part.get_content_maintype() == "multipart" or part.get_filename():
+            continue
+        if part.get_content_type() == "text/plain" and not plain:
+            plain = (part.get_payload(decode=True) or b"").decode("utf-8", "ignore")
+        elif part.get_content_type() == "text/html" and not html:
+            html = (part.get_payload(decode=True) or b"").decode("utf-8", "ignore")
+    if plain.strip():
+        return plain
+    import re
+    text = re.sub(r"<[^>]+>", " ", html)
+    return re.sub(r"&nbsp;", " ", text)
+
+
 # ── sync one user's mailbox into the DB ──────────────────────────────────────
 def sync_user(db: Session, user: User) -> str:
-    """Fetch unread confirmation emails, parse, commit trades, adjust cash.
-    Emails are marked read ONLY after their trades are stored (a parse
-    failure leaves the email unread for the next run). Returns a log line."""
+    """Fetch unread mail matching either the trade-confirmation or the
+    cash-deposit subject filter, parse, commit trades/cash events, adjust
+    cash balance. Emails are marked read ONLY after something is actually
+    stored from them (a parse failure leaves the email unread for the next
+    run). Every email's extracted text is archived to RawEvent regardless of
+    outcome, so a later parser fix can be replayed without needing the
+    original email to still exist. Returns a log line."""
     app_pass = decrypt(user.gmail_app_pass_enc)
     if not user.gmail_user or not app_pass:
         return "no Gmail credentials configured"
@@ -90,15 +112,16 @@ def sync_user(db: Session, user: User) -> str:
     new_rows = 0
     cash_delta = 0.0
     try:
-        _, msgs = mail.search(None, f'(UNSEEN SUBJECT "{user.subject_filter}")')
+        _, msgs = mail.search(
+            None, f'(UNSEEN OR SUBJECT "{user.subject_filter}" SUBJECT "{user.cash_subject_filter}")')
         email_ids = msgs[0].split()
         if not email_ids:
-            log.append("no new settlement emails")
+            log.append("no new mail")
 
         for eid in email_ids:
             _, raw = mail.fetch(eid, "(BODY.PEEK[])")
             trades, warnings, parsed_any_pdf = [], [], False
-            subj = ""
+            subj, msg, pdf_texts = "", None, []
             for part_data in raw:
                 if not isinstance(part_data, tuple):
                     continue
@@ -122,11 +145,19 @@ def sync_user(db: Session, user: User) -> str:
                         warnings.append(f"unreadable PDF '{fname}': {e}")
                         continue
                     for page in pages:
+                        pdf_texts.append(page)
                         t, w = parse_next_capital(page)
                         trades.extend(t)
                         warnings.extend(w)
 
             log.extend(warnings)
+            today = datetime.date.today().isoformat()
+
+            for page_text in pdf_texts:
+                db.add(RawEvent(user_id=user.id, kind="trade_pdf", subject=subj[:250],
+                                date=today, raw_text=page_text, parsed_ok=bool(trades)))
+            if pdf_texts:
+                db.commit()
 
             if trades:
                 added_here = 0
@@ -151,9 +182,28 @@ def sync_user(db: Session, user: User) -> str:
             elif parsed_any_pdf:
                 # PDF read fine but nothing extracted — leave unread, flag it
                 log.append(f"'{subj[:40]}': parsed 0 trades — left unread for review")
-            else:
-                mail.store(eid, "+FLAGS", "\\Seen")  # no PDF attachment at all
-                log.append(f"'{subj[:40]}': no PDF attachment — marked read")
+            elif msg is not None:
+                # no PDF at all — try it as a bank deposit-to-broker alert
+                body = _extract_body_text(msg)
+                deposit = parse_bank_transfer(body, user.broker_recipient_hint)
+                db.add(RawEvent(user_id=user.id, kind="cash_email", subject=subj[:250],
+                                date=today, raw_text=body[:5000], parsed_ok=bool(deposit)))
+                db.commit()
+                if deposit:
+                    ev = CashEvent(user_id=user.id, date=deposit["date"], amount=deposit["amount"],
+                                   recipient=deposit["recipient"][:250],
+                                   bank_txn_id=deposit["bank_txn_id"], subject=subj[:250])
+                    db.add(ev)
+                    try:
+                        db.commit()
+                        cash_delta += deposit["amount"]
+                        mail.store(eid, "+FLAGS", "\\Seen")
+                        log.append(f"'{subj[:40]}': deposit +{deposit['amount']:,.2f} detected")
+                    except IntegrityError:
+                        db.rollback()  # duplicate bank_txn_id — already recorded
+                        mail.store(eid, "+FLAGS", "\\Seen")
+                else:
+                    mail.store(eid, "+FLAGS", "\\Seen")  # not a recognized format
     finally:
         try:
             mail.close()
@@ -243,6 +293,10 @@ def compute_portfolio(db: Session, user: User, with_prices: bool = True) -> dict
                           "upnl_pct": round((mkt - inv) / inv * 100, 2) if inv > 0 else 0.0})
     positions.sort(key=lambda p: -p["market"])
 
+    cash_events = db.execute(
+        select(CashEvent).where(CashEvent.user_id == user.id).order_by(CashEvent.date)
+    ).scalars().all()
+
     unrealized = round(tot_mkt - tot_inv, 2)
     return {
         "positions": positions,
@@ -258,6 +312,8 @@ def compute_portfolio(db: Session, user: User, with_prices: bool = True) -> dict
         "cash": round(user.cash_balance or 0.0, 2),
         "net_liq": round(tot_mkt + (user.cash_balance or 0.0), 2),
         "warnings": warnings,
+        "cash_events": [{"date": e.date, "amount": e.amount, "recipient": e.recipient,
+                         "bank_txn_id": e.bank_txn_id} for e in cash_events],
     }
 
 

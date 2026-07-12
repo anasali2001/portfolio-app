@@ -158,6 +158,8 @@ def settings_page(request: Request, user: User = Depends(current_user)):
         "email": user.email, "gmail_user": user.gmail_user or "",
         "has_pass": bool(decrypt(user.gmail_app_pass_enc)),
         "subject_filter": user.subject_filter,
+        "cash_subject_filter": user.cash_subject_filter,
+        "broker_recipient_hint": user.broker_recipient_hint,
         "cash_balance": user.cash_balance or 0.0,
         "auto_sync": user.auto_sync, "msg": "", "error": "",
     })
@@ -167,6 +169,8 @@ def settings_page(request: Request, user: User = Depends(current_user)):
 def settings_save(request: Request,
                   gmail_user: str = Form(""), gmail_app_password: str = Form(""),
                   subject_filter: str = Form("Daily Confirmations"),
+                  cash_subject_filter: str = Form("UBL netbanking"),
+                  broker_recipient_hint: str = Form("NEXT CAPITAL"),
                   cash_balance: str = Form("0"), auto_sync: str = Form(""),
                   user: User = Depends(current_user),
                   db: Session = Depends(db_session)):
@@ -178,13 +182,18 @@ def settings_save(request: Request,
         ok, msg = test_imap_login(gmail_user, new_pass)
         if not ok:
             ctx.update({"gmail_user": gmail_user, "has_pass": bool(decrypt(user.gmail_app_pass_enc)),
-                        "subject_filter": subject_filter, "cash_balance": cash_balance,
+                        "subject_filter": subject_filter,
+                        "cash_subject_filter": cash_subject_filter,
+                        "broker_recipient_hint": broker_recipient_hint,
+                        "cash_balance": cash_balance,
                         "auto_sync": bool(auto_sync), "error": msg})
             return templates.TemplateResponse(request, "settings.html", ctx, status_code=400)
         user.gmail_app_pass_enc = encrypt(new_pass)
 
     user.gmail_user = gmail_user
     user.subject_filter = subject_filter.strip() or "Daily Confirmations"
+    user.cash_subject_filter = cash_subject_filter.strip() or "UBL netbanking"
+    user.broker_recipient_hint = broker_recipient_hint.strip() or "NEXT CAPITAL"
     try:
         user.cash_balance = float(str(cash_balance).replace(",", "") or 0)
     except ValueError:
@@ -193,7 +202,10 @@ def settings_save(request: Request,
     db.commit()
 
     ctx.update({"gmail_user": user.gmail_user, "has_pass": bool(decrypt(user.gmail_app_pass_enc)),
-                "subject_filter": user.subject_filter, "cash_balance": user.cash_balance,
+                "subject_filter": user.subject_filter,
+                "cash_subject_filter": user.cash_subject_filter,
+                "broker_recipient_hint": user.broker_recipient_hint,
+                "cash_balance": user.cash_balance,
                 "auto_sync": user.auto_sync, "msg": "Saved."})
     return templates.TemplateResponse(request, "settings.html", ctx)
 

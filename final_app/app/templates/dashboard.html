@@ -332,6 +332,26 @@ function inceptionHTML(){
       <td class="mono"><div class="${(rlT+urT)>=0?'heat-p':'heat-n'}">${sign(rlT+urT)}${f(rlT+urT,2)}</div></td></tr>`:''}
     </tbody>
   </table></div>
+</div>
+${cashActivityHTML()}`;
+}
+
+function cashActivityHTML(){
+  const ce=[...(DATA.cash_events||[])].sort((a,b)=>a.date<b.date?1:-1);
+  const total=ce.reduce((s,e)=>s+e.amount,0);
+  const rows=ce.map(e=>`<tr>
+    <td class="mono">${e.date}</td>
+    <td class="mono pos">+${f(e.amount,2)}</td>
+    <td style="color:var(--muted)">${e.recipient||'—'}</td>
+    <td class="mono" style="color:var(--muted);font-size:10px">${e.bank_txn_id||'—'}</td>
+  </tr>`).join('');
+  return `<div class="tc">
+  <div class="tc-hdr"><div class="tc-ttl">Cash Deposits <span>— auto-detected from bank transfer-alert emails</span></div>
+    <div class="tc-cnt mono">${ce.length} deposit(s) · ${f(total,2)} PKR total</div></div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Date</th><th>Amount</th><th>Recipient</th><th>Bank Txn ID</th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="4" style="text-align:center;padding:40px;color:var(--muted)">No deposits detected yet. Configure your bank alert-email subject in Settings.</td></tr>'}</tbody>
+  </table></div>
 </div>`;
 }
 

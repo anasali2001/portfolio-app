@@ -203,3 +203,41 @@ def parse_next_capital(text: str):
                        "qty": qty, "price": price, "fees": per_fee,
                        "parser": "rule-split-math"})
     return trades, warnings
+
+
+# =============================================================================
+# BANK TRANSFER-ALERT PARSER (cash deposits to the broker)
+# =============================================================================
+
+_UBL_AMOUNT_RE = re.compile(
+    r"[Yy]ou paid\s+(?:PKR|Rs)\.?\s*([\d,]+\.\d{2})\s+to\s+(.+?)\s+via\s+\S+")
+_UBL_DATE_RE = re.compile(r"Date:\s*(\d{2}-[A-Za-z]{3}-\d{4})")
+_UBL_TXNID_RE = re.compile(r"Transaction ID:\s*(\S+)")
+
+
+def parse_bank_transfer(text: str, broker_hint: str):
+    """Parse a bank transfer-alert email body for a deposit into the broker
+    account. Returns a dict {date, amount, recipient, bank_txn_id} or None if
+    this email isn't a transfer to the configured broker (e.g. a different
+    payee, or an alert format this doesn't recognize — never guesses)."""
+    amt_m = _UBL_AMOUNT_RE.search(text)
+    if not amt_m:
+        return None
+
+    amount = clean_number(amt_m.group(1))
+    recipient = amt_m.group(2).strip()
+    if broker_hint and broker_hint.upper() not in recipient.upper():
+        return None  # a real transfer, but not to the broker — ignore
+
+    date_m = _UBL_DATE_RE.search(text)
+    if not date_m:
+        return None
+    try:
+        date = datetime.datetime.strptime(date_m.group(1), "%d-%b-%Y").strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+
+    txn_m = _UBL_TXNID_RE.search(text)
+    bank_txn_id = txn_m.group(1) if txn_m else f"{date}-{amount}"  # best-effort dedupe fallback
+
+    return {"date": date, "amount": amount, "recipient": recipient, "bank_txn_id": bank_txn_id}

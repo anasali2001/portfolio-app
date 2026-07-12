@@ -30,6 +30,10 @@ class User(Base):
     gmail_app_pass_enc = Column(Text, default="")
     subject_filter     = Column(String(255), default="Daily Confirmations")
 
+    # bank transfer-alert emails used to auto-track cash deposits to the broker
+    cash_subject_filter  = Column(String(255), default="UBL netbanking")
+    broker_recipient_hint = Column(String(255), default="NEXT CAPITAL")
+
     cash_balance     = Column(Float, default=0.0)
     auto_sync        = Column(Boolean, default=True)
     last_sync_at     = Column(DateTime, nullable=True)
@@ -62,6 +66,37 @@ class Transaction(Base):
     )
 
 
+class CashEvent(Base):
+    """One row per detected bank-transfer-to-broker email. Auditable log of
+    every automatic cash_balance adjustment — never a silent number change."""
+    __tablename__ = "cash_events"
+    id            = Column(Integer, primary_key=True)
+    user_id       = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    date          = Column(String(10), nullable=False)
+    amount        = Column(Float, nullable=False)
+    recipient     = Column(String(255), default="")
+    bank_txn_id   = Column(String(64), default="")
+    subject       = Column(String(255), default="")
+    created_at    = Column(DateTime, default=utcnow)
+    __table_args__ = (UniqueConstraint("user_id", "bank_txn_id", name="uq_cash_txn"),)
+
+
+class RawEvent(Base):
+    """Permanent archive of every ingested email's extracted text (PDF text
+    or plain body). Source of truth survives even if the email is later
+    deleted from Gmail — a parser fix can be replayed against this without
+    needing the mailbox to still hold the original message."""
+    __tablename__ = "raw_events"
+    id         = Column(Integer, primary_key=True)
+    user_id    = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    kind       = Column(String(20), default="")   # "trade_pdf" / "cash_email"
+    subject    = Column(String(255), default="")
+    date       = Column(String(10), default="")
+    raw_text   = Column(Text, default="")
+    parsed_ok  = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=utcnow)
+
+
 class Snapshot(Base):
     """One row per user per day: net-asset-value history for the wealth curve."""
     __tablename__ = "snapshots"
@@ -79,12 +114,18 @@ def init_db():
     # create_all never ALTERs existing tables — add columns introduced after
     # the first release to already-provisioned databases.
     from sqlalchemy import text
+    migrations = [
+        "ALTER TABLE users ADD COLUMN ingest_token VARCHAR(64) DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN cash_subject_filter VARCHAR(255) DEFAULT 'UBL netbanking'",
+        "ALTER TABLE users ADD COLUMN broker_recipient_hint VARCHAR(255) DEFAULT 'NEXT CAPITAL'",
+    ]
     with engine.connect() as conn:
-        try:
-            conn.execute(text("ALTER TABLE users ADD COLUMN ingest_token VARCHAR(64) DEFAULT ''"))
-            conn.commit()
-        except Exception:
-            conn.rollback()  # column already exists
+        for stmt in migrations:
+            try:
+                conn.execute(text(stmt))
+                conn.commit()
+            except Exception:
+                conn.rollback()  # column already exists
 
 
 def db_session():

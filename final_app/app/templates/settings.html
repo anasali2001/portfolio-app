@@ -41,13 +41,22 @@ button{width:100%;margin-top:26px;background:linear-gradient(135deg,var(--g600),
     <div class="hint">Leave blank to keep the saved one. If your browser auto-fills
       this box, clear it before saving — an autofilled login password here is the
       usual cause of “Invalid credentials”.</div>
-    <label>Email subject filter</label>
+    <label>Trade confirmation subject filter</label>
     <input type="text" name="subject_filter" value="{{ subject_filter }}">
-    <div class="hint">Only unread emails whose subject contains this are processed.</div>
+    <div class="hint">Only unread emails whose subject contains this are parsed as trades.</div>
+    <label>Bank deposit-alert subject filter</label>
+    <input type="text" name="cash_subject_filter" value="{{ cash_subject_filter }}">
+    <div class="hint">Subject text of your bank's transfer-alert emails (e.g. "UBL netbanking").
+      When you send money to your broker, this auto-detects the deposit and adds it to
+      Cash Balance — no manual edit needed.</div>
+    <label>Broker name (as it appears in the bank alert)</label>
+    <input type="text" name="broker_recipient_hint" value="{{ broker_recipient_hint }}">
+    <div class="hint">Only transfers whose recipient contains this text count as broker
+      deposits — other payments in your bank alerts are ignored.</div>
     <label>Cash balance (PKR)</label>
     <input type="text" name="cash_balance" value="{{ cash_balance }}">
-    <div class="hint">Auto-adjusts on every trade. Edit to true-up after CGT debits,
-      deposits, withdrawals or dividends.</div>
+    <div class="hint">Auto-adjusts on every trade and detected deposit. Edit to true-up
+      after CGT debits, withdrawals or dividends.</div>
     <div class="row">
       <input type="checkbox" id="auto" name="auto_sync" value="1" {% if auto_sync %}checked{% endif %}>
       <label for="auto" style="margin:0">Auto-sync every hour</label>
